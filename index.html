@@ -18,11 +18,12 @@
   <!-- Web App Manifest integrato -->
   <link
     rel="manifest"
-    href="data:application/manifest+json,%7B%22name%22%3A%22RestoManager%20Pro%22%2C%22short_name%22%3A%22RestoManager%22%2C%22start_url%22%3A%22.%22%2C%22display%22%3A%22standalone%22%2C%22background_color%22%3A%22%230f172a%22%2C%22theme_color%22%3A%22%230f172a%22%2C%22icons%22%3A%5B%7B%22src%22%3A%22./favicon.png%22%2C%22sizes%22%3A%22180x180%22%2C%22type%22%3A%22image/png%22%7D%5D%7D"
+    href="data:application/manifest+json,%7B%22name%22%3A%22RestoManager%20Pro%22%2C%22short_name%22%3A%22RestoManager%22%2C%22start_url%22%3A%22.%22%2C%22display%22%3A%22standalone%22%2C%22background_color%22%3A%22%230f172a%22%2C%22theme_color%22%3A%22%230f172a%22%2C%22icons%22%3A%5B%7B%22src%22%3A%22.%2Ffavicon.png%22%2C%22sizes%22%3A%22180x180%22%2C%22type%22%3A%22image%2Fpng%22%7D%5D%7D"
   />
 
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
     body { font-family: system-ui, -apple-system, sans-serif; background-color: #f8fafc; }
     .tab-active { border-bottom: 3px solid #2563eb; color: #1d4ed8; font-weight: 700; }
@@ -50,12 +51,13 @@
         </div>
         <div>
           <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Email Aziendale</label>
-          <input type="email" id="login-email" value="direzione@ristorante.it" class="w-full border border-slate-300 rounded-xl px-3 py-2.5 text-sm" />
+          <input type="email" id="login-email" placeholder="nome@ristorante.it" autocomplete="email" class="w-full border border-slate-300 rounded-xl px-3 py-2.5 text-sm" />
         </div>
         <div>
           <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Password</label>
-          <input type="password" id="login-pass" value="123456" class="w-full border border-slate-300 rounded-xl px-3 py-2.5 text-sm" />
+          <input type="password" id="login-pass" placeholder="••••••••" autocomplete="current-password" class="w-full border border-slate-300 rounded-xl px-3 py-2.5 text-sm" />
         </div>
+        <p id="login-error" class="hidden text-xs font-semibold text-rose-600 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2"></p>
         <button type="button" id="btn-login-accedi" onclick="entraNelGestionale()" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 rounded-xl shadow-md transition flex items-center justify-center gap-2 cursor-pointer">
           <i class="fa-solid fa-right-to-bracket"></i> Accedi al Gestionale
         </button>
@@ -72,15 +74,16 @@
             <i class="fa-solid fa-utensils"></i>
           </div>
           <div>
-            <div class="flex items-center gap-2">
+            <div class="flex flex-wrap items-center gap-2">
               <span id="header-restaurant-name" class="font-bold text-base sm:text-lg">Ristorante</span>
-              <span class="text-[10px] uppercase font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 px-2 py-0.5 rounded-full">Online</span>
+              <span id="role-badge" class="text-[10px] uppercase font-bold bg-blue-500/20 text-blue-200 border border-blue-400/40 px-2 py-0.5 rounded-full">Sola Lettura</span>
+              <span id="sync-status-badge" class="text-[10px] uppercase font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 px-2 py-0.5 rounded-full">Sync Attivo</span>
             </div>
-            <p class="text-xs text-slate-400">Planner Sala & Gestione Eventi</p>
+            <p id="header-user-info" class="text-xs text-slate-400">Planner Sala & Gestione Eventi</p>
           </div>
         </div>
         <div class="flex items-center gap-3">
-          <button type="button" onclick="resetDemoData()" class="text-xs bg-slate-800 hover:bg-slate-700 text-slate-300 px-3 py-2 rounded-lg border border-slate-700 cursor-pointer">
+          <button type="button" id="btn-reset-demo" onclick="resetDemoData()" class="text-xs bg-slate-800 hover:bg-slate-700 text-slate-300 px-3 py-2 rounded-lg border border-slate-700 cursor-pointer">
             <i class="fa-solid fa-rotate-left mr-1"></i> Reset Demo
           </button>
           <button type="button" onclick="esciDalGestionale()" class="text-xs bg-rose-600/20 hover:bg-rose-600 text-rose-200 hover:text-white px-3 py-2 rounded-lg border border-rose-500/40 font-semibold cursor-pointer">
@@ -102,6 +105,10 @@
     </header>
 
     <main class="max-w-7xl w-full mx-auto px-4 py-6 flex-1">
+      <div id="readonly-banner" class="hidden mb-4 bg-amber-50 border border-amber-200 text-amber-900 text-xs font-semibold px-4 py-3 rounded-xl">
+        Modalità <strong>Sola Lettura</strong> attiva per il tuo account: puoi consultare prenotazioni, cucina, servizio e contabilità, ma non modificare o eliminare dati.
+      </div>
+
       <!-- MODULO 1: MENÙ ALLA CARTA -->
       <section id="module-carta" class="space-y-6">
         <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-200 flex flex-wrap items-center justify-between gap-4">
@@ -109,7 +116,7 @@
             <label class="text-xs font-bold uppercase text-slate-500">Data Servizio:</label>
             <input type="date" id="carta-date" value="2026-07-02" onchange="renderCarta()" class="border border-slate-300 rounded-xl px-3 py-2 text-sm font-bold text-slate-800" />
           </div>
-          <button type="button" onclick="openCartaModal()" class="bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold px-4 py-2.5 rounded-xl shadow-sm flex items-center gap-2 cursor-pointer">
+          <button type="button" id="btn-nuova-carta" onclick="openCartaModal()" class="bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold px-4 py-2.5 rounded-xl shadow-sm flex items-center gap-2 cursor-pointer">
             <i class="fa-solid fa-plus"></i> Nuova Prenotazione
           </button>
         </div>
@@ -173,13 +180,13 @@
               </div>
             </div>
             <div class="flex flex-wrap gap-2">
-              <button type="button" onclick="openNewEventModal()" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs sm:text-sm px-4 py-2.5 rounded-xl flex items-center gap-2 cursor-pointer">
+              <button type="button" id="btn-nuovo-evento" onclick="openNewEventModal()" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs sm:text-sm px-4 py-2.5 rounded-xl flex items-center gap-2 cursor-pointer">
                 <i class="fa-solid fa-calendar-plus"></i> Nuovo Evento
               </button>
-              <button type="button" onclick="openEventConfigModal()" class="bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-xs sm:text-sm px-4 py-2.5 rounded-xl flex items-center gap-2 cursor-pointer">
+              <button type="button" id="btn-prezzi-portate" onclick="openEventConfigModal()" class="bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-xs sm:text-sm px-4 py-2.5 rounded-xl flex items-center gap-2 cursor-pointer">
                 <i class="fa-solid fa-sliders"></i> Prezzi & Portate
               </button>
-              <button type="button" onclick="openEventBookingModal()" class="bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs sm:text-sm px-4 py-2.5 rounded-xl flex items-center gap-2 cursor-pointer">
+              <button type="button" id="btn-aggiungi-tavolo" onclick="openEventBookingModal()" class="bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs sm:text-sm px-4 py-2.5 rounded-xl flex items-center gap-2 cursor-pointer">
                 <i class="fa-solid fa-user-plus"></i> Aggiungi Tavolo
               </button>
               <button type="button" id="btn-delete-event" onclick="deleteActiveEvent()" class="bg-rose-600/20 hover:bg-rose-600 text-rose-200 hover:text-white border border-rose-500/40 font-bold text-xs sm:text-sm px-4 py-2.5 rounded-xl flex items-center gap-2 cursor-pointer">
@@ -475,6 +482,15 @@
   </div>
 
   <script>
+    // ==================== CONFIGURAZIONE SUPABASE ====================
+    var SUPABASE_URL = "https://ygcjkhspqlrqxeqsio.supabase.co";
+    var SUPABASE_ANON_KEY = "sb_publishable_2g0V8GwM_ohjMpmEqiNggw_ggQhsMAO";
+    var supabaseClient = null;
+    var realtimeChannel = null;
+    var isRemoteUpdate = false;
+    var currentUser = null;
+    var currentRole = "staff";
+
     var DEFAULT_TIERS = [
       { id: "pesce", label: "Menù Pesce", price: 85, antipasto: "Antipasto di Mare", primo: "Riso in Crema di Scampi", secondo: "Filetto di Orata in Crosta" },
       { id: "carne", label: "Menù Carne", price: 75, antipasto: "Antipasto Calabrese", primo: "Riso ai Funghi Porcini", secondo: "Tagliata di Manzo" },
@@ -516,41 +532,290 @@
 
     var state = JSON.parse(JSON.stringify(INITIAL_STATE));
 
+    function isAdmin() {
+      return currentRole === "admin";
+    }
+
+    function applyRoleUI() {
+      var admin = isAdmin();
+      var badge = document.getElementById("role-badge");
+      var banner = document.getElementById("readonly-banner");
+      var info = document.getElementById("header-user-info");
+
+      if (badge) {
+        badge.textContent = admin ? "Gestore (Admin)" : "Sola Lettura";
+        badge.className = admin
+          ? "text-[10px] uppercase font-bold bg-blue-500/20 text-blue-200 border border-blue-400/40 px-2 py-0.5 rounded-full"
+          : "text-[10px] uppercase font-bold bg-slate-700 text-slate-300 border border-slate-600 px-2 py-0.5 rounded-full";
+      }
+
+      if (banner) {
+        banner.classList.toggle("hidden", admin);
+      }
+
+      if (info && currentUser) {
+        info.textContent = "Account: " + (currentUser.email || "") + " • " + (admin ? "Controllo Completo" : "Consultazione");
+      }
+
+      ["btn-reset-demo", "btn-nuova-carta", "btn-nuovo-evento", "btn-prezzi-portate", "btn-aggiungi-tavolo", "btn-delete-event"].forEach(function(id) {
+        var el = document.getElementById(id);
+        if (el) el.classList.toggle("hidden", !admin);
+      });
+    }
+
+    function setSyncBadge(text, mode) {
+      var badge = document.getElementById("sync-status-badge");
+      if (!badge) return;
+      badge.textContent = text;
+      if (mode === "error") {
+        badge.className = "text-[10px] uppercase font-bold bg-rose-500/20 text-rose-300 border border-rose-500/40 px-2 py-0.5 rounded-full";
+      } else if (mode === "saving") {
+        badge.className = "text-[10px] uppercase font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40 px-2 py-0.5 rounded-full";
+      } else {
+        badge.className = "text-[10px] uppercase font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 px-2 py-0.5 rounded-full";
+      }
+    }
+
+    function showLoginError(msg) {
+      var el = document.getElementById("login-error");
+      if (!el) return;
+      if (!msg) {
+        el.classList.add("hidden");
+        el.textContent = "";
+      } else {
+        el.textContent = msg;
+        el.classList.remove("hidden");
+      }
+    }
+
     function getActiveEvent() {
       return state.events.find(function(ev) { return ev.id === state.activeEventId; }) || state.events[0];
     }
 
-    function entraNelGestionale() {
-      var restSelect = document.getElementById("login-restaurant");
-      var restName = restSelect ? restSelect.value : "Ristorante La Rondine";
-      state.restaurant = restName;
-      document.getElementById("header-restaurant-name").textContent = restName;
+    function showAppScreen(restName) {
+      state.restaurant = restName || "Ristorante La Rondine";
+      var sel = document.getElementById("login-restaurant");
+      if (sel && restName) sel.value = restName;
+      document.getElementById("header-restaurant-name").textContent = state.restaurant;
+      applyRoleUI();
       var loginEl = document.getElementById("login-screen");
       var appEl = document.getElementById("app-screen");
       loginEl.style.display = "none";
       loginEl.classList.add("hidden");
       appEl.style.display = "flex";
       appEl.classList.remove("hidden");
-      renderAll();
     }
 
-    document.addEventListener("DOMContentLoaded", function() {
-      var btn = document.getElementById("btn-login-accedi");
-      if (btn) {
-        btn.addEventListener("click", entraNelGestionale);
-      }
-    });
-
-    function esciDalGestionale() {
+    function showLoginScreen() {
+      currentUser = null;
+      currentRole = "staff";
       document.getElementById("app-screen").style.display = "none";
       document.getElementById("app-screen").classList.add("hidden");
       document.getElementById("login-screen").style.display = "flex";
       document.getElementById("login-screen").classList.remove("hidden");
     }
 
-    function resetDemoData() {
+    async function fetchUserRole(userId) {
+      if (!supabaseClient || !userId) return "staff";
+      var res = await supabaseClient
+        .from("user_roles")
+        .select("role")
+        .eq("user_id", userId)
+        .maybeSingle();
+      if (res.error || !res.data) return "staff";
+      return res.data.role === "admin" ? "admin" : "staff";
+    }
+
+    async function writeActivityLog(action, details) {
+      if (!supabaseClient || !currentUser || !isAdmin()) return;
+      try {
+        await supabaseClient.from("activity_logs").insert({
+          user_id: currentUser.id,
+          user_email: currentUser.email,
+          action: action,
+          details: Object.assign({ restaurant: state.restaurant }, details || {})
+        });
+      } catch (e) {
+        console.error(e);
+      }
+    }
+
+    async function loadAndSubscribeRestaurant(restName) {
+      if (!supabaseClient) return;
+      setSyncBadge("Caricamento...", "saving");
+      try {
+        var res = await supabaseClient
+          .from("gestionale_state")
+          .select("data")
+          .eq("restaurant_name", restName)
+          .maybeSingle();
+
+        if (res.error) throw res.error;
+
+        if (res.data && res.data.data) {
+          isRemoteUpdate = true;
+          state = Object.assign(JSON.parse(JSON.stringify(INITIAL_STATE)), res.data.data, { restaurant: restName });
+          isRemoteUpdate = false;
+        } else {
+          state = JSON.parse(JSON.stringify(INITIAL_STATE));
+          state.restaurant = restName;
+          if (isAdmin()) {
+            await saveStateToCloud(true, "init_state");
+          }
+        }
+
+        renderAll();
+        subscribeRealtime(restName);
+        setSyncBadge("Sync Attivo", "ok");
+      } catch (err) {
+        console.error(err);
+        setSyncBadge("Errore Sync", "error");
+      }
+    }
+
+    function subscribeRealtime(restName) {
+      if (!supabaseClient) return;
+      if (realtimeChannel) {
+        supabaseClient.removeChannel(realtimeChannel);
+        realtimeChannel = null;
+      }
+      realtimeChannel = supabaseClient
+        .channel("room_" + restName.replace(/[^a-zA-Z0-9]/g, "_"))
+        .on(
+          "postgres_changes",
+          {
+            event: "*",
+            schema: "public",
+            table: "gestionale_state",
+            filter: "restaurant_name=eq." + restName
+          },
+          function(payload) {
+            if (!payload || !payload.new || !payload.new.data) return;
+            isRemoteUpdate = true;
+            state = Object.assign(JSON.parse(JSON.stringify(INITIAL_STATE)), payload.new.data, { restaurant: restName });
+            renderAll();
+            isRemoteUpdate = false;
+            setSyncBadge("Aggiornato", "ok");
+          }
+        )
+        .subscribe();
+    }
+
+    async function saveStateToCloud(force, actionName) {
+      if (!isAdmin()) {
+        alert("Solo il gestore può modificare o salvare i dati.");
+        return false;
+      }
+      if (isRemoteUpdate && !force) return true;
+      if (!supabaseClient) return false;
+      setSyncBadge("Salvataggio...", "saving");
+      try {
+        var restName = state.restaurant || "Ristorante La Rondine";
+        var payloadToSave = {
+          cartaBookings: state.cartaBookings,
+          activeEventId: state.activeEventId,
+          events: state.events
+        };
+        var res = await supabaseClient
+          .from("gestionale_state")
+          .upsert({
+            restaurant_name: restName,
+            data: payloadToSave,
+            updated_at: new Date().toISOString(),
+            updated_by: currentUser ? currentUser.id : null
+          }, { onConflict: "restaurant_name" });
+
+        if (res.error) throw res.error;
+        await writeActivityLog(actionName || "update_state", { activeEventId: state.activeEventId });
+        setSyncBadge("Sync Attivo", "ok");
+        return true;
+      } catch (err) {
+        console.error(err);
+        setSyncBadge("Errore Sync", "error");
+        return false;
+      }
+    }
+
+    async function entraNelGestionale() {
+      showLoginError("");
+      var restSelect = document.getElementById("login-restaurant");
+      var restName = restSelect ? restSelect.value : "Ristorante La Rondine";
+      var emailInput = document.getElementById("login-email");
+      var passInput = document.getElementById("login-pass");
+      var email = emailInput ? emailInput.value.trim() : "";
+      var password = passInput ? passInput.value : "";
+
+      if (!supabaseClient) {
+        showLoginError("Configura prima SUPABASE_URL e SUPABASE_ANON_KEY nel codice.");
+        return;
+      }
+      if (!email || !password) {
+        showLoginError("Inserisci email e password.");
+        return;
+      }
+
+      var btn = document.getElementById("btn-login-accedi");
+      if (btn) btn.disabled = true;
+
+      try {
+        var authRes = await supabaseClient.auth.signInWithPassword({
+          email: email,
+          password: password
+        });
+        if (authRes.error || !authRes.data || !authRes.data.user) {
+          showLoginError("Credenziali non valide o account non attivo.");
+          if (btn) btn.disabled = false;
+          return;
+        }
+        currentUser = authRes.data.user;
+        currentRole = await fetchUserRole(currentUser.id);
+        showAppScreen(restName);
+        await loadAndSubscribeRestaurant(restName);
+      } catch (err) {
+        showLoginError("Errore durante l'accesso. Riprova.");
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    }
+
+    document.addEventListener("DOMContentLoaded", async function() {
+      if (
+        window.supabase &&
+        SUPABASE_URL &&
+        SUPABASE_ANON_KEY &&
+        SUPABASE_URL.indexOf("INSERISCI_QUI") === -1 &&
+        SUPABASE_ANON_KEY.indexOf("INSERISCI_QUI") === -1
+      ) {
+        supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+        var sessionRes = await supabaseClient.auth.getSession();
+        if (sessionRes && sessionRes.data && sessionRes.data.session && sessionRes.data.session.user) {
+          currentUser = sessionRes.data.session.user;
+          currentRole = await fetchUserRole(currentUser.id);
+          var restSelect = document.getElementById("login-restaurant");
+          var restName = restSelect ? restSelect.value : "Ristorante La Rondine";
+          showAppScreen(restName);
+          await loadAndSubscribeRestaurant(restName);
+        }
+      }
+    });
+
+    async function esciDalGestionale() {
+      if (realtimeChannel && supabaseClient) {
+        supabaseClient.removeChannel(realtimeChannel);
+        realtimeChannel = null;
+      }
+      if (supabaseClient) {
+        await supabaseClient.auth.signOut();
+      }
+      showLoginScreen();
+    }
+
+    async function resetDemoData() {
+      if (!isAdmin()) return;
       state = JSON.parse(JSON.stringify(INITIAL_STATE));
+      state.restaurant = document.getElementById("header-restaurant-name").textContent || "Ristorante La Rondine";
       renderAll();
+      await saveStateToCloud(true, "reset_demo");
     }
 
     function switchMainModule(mod) {
@@ -586,6 +851,7 @@
 
     // ==================== ALLA CARTA ====================
     function renderCarta() {
+      var admin = isAdmin();
       var selectedDate = document.getElementById("carta-date").value;
       var list = state.cartaBookings.filter(function(b) { return b.date === selectedDate; });
       var totale = 0;
@@ -609,27 +875,37 @@
       }
 
       tbody.innerHTML = list.map(function(b) {
-        return '<tr class="hover:bg-slate-50 ' + (b.fatto ? "bg-emerald-50/40" : "") + '">' +
-          '<td class="py-3 px-4">' +
-            '<select onchange="changeCartaFatto(' + b.id + ', this.value)" class="text-xs font-bold px-2.5 py-1.5 rounded-lg border cursor-pointer ' + (b.fatto ? "bg-emerald-600 text-white border-emerald-600" : "bg-white text-slate-700 border-slate-300") + '">' +
+        var fattoCell = admin
+          ? '<select onchange="changeCartaFatto(' + b.id + ', this.value)" class="text-xs font-bold px-2.5 py-1.5 rounded-lg border cursor-pointer ' + (b.fatto ? "bg-emerald-600 text-white border-emerald-600" : "bg-white text-slate-700 border-slate-300") + '">' +
               '<option value="no" ' + (!b.fatto ? "selected" : "") + '>Da fare</option>' +
               '<option value="si" ' + (b.fatto ? "selected" : "") + '>Fatto ✓</option>' +
-            '</select>' +
-          '</td>' +
+            '</select>'
+          : '<span class="inline-block text-xs font-bold px-2.5 py-1 rounded-lg ' + (b.fatto ? "bg-emerald-100 text-emerald-800" : "bg-slate-100 text-slate-600") + '">' + (b.fatto ? "Fatto ✓" : "Da fare") + '</span>';
+
+        var actionCell = admin
+          ? '<button type="button" onclick="deleteCartaBooking(' + b.id + ')" class="text-rose-500 hover:text-rose-700 text-xs p-1 cursor-pointer"><i class="fa-solid fa-trash"></i></button>'
+          : '<span class="text-slate-300 text-xs">—</span>';
+
+        return '<tr class="hover:bg-slate-50 ' + (b.fatto ? "bg-emerald-50/40" : "") + '">' +
+          '<td class="py-3 px-4">' + fattoCell + '</td>' +
           '<td class="py-3 px-3 font-bold text-slate-700">' + (b.tavolo || "-") + '</td>' +
           '<td class="py-3 px-4 font-bold text-slate-900">' + b.cognome + '</td>' +
           '<td class="py-3 px-3 text-center"><span class="inline-block bg-slate-900 text-white text-xs font-extrabold px-2.5 py-1 rounded-lg">' + b.coperti + '</span></td>' +
           '<td class="py-3 px-4 text-xs font-semibold text-slate-600">' + b.zona + '</td>' +
           '<td class="py-3 px-4 text-xs text-slate-600">' + (b.note || "-") + '</td>' +
           '<td class="py-3 px-4 text-xs text-slate-500">' + (b.tel || "-") + '</td>' +
-          '<td class="py-3 px-4 text-right"><button type="button" onclick="deleteCartaBooking(' + b.id + ')" class="text-rose-500 hover:text-rose-700 text-xs p-1 cursor-pointer"><i class="fa-solid fa-trash"></i></button></td>' +
+          '<td class="py-3 px-4 text-right">' + actionCell + '</td>' +
           '</tr>';
       }).join("");
     }
 
-    function openCartaModal() { document.getElementById("modal-carta").classList.remove("hidden"); }
+    function openCartaModal() {
+      if (!isAdmin()) return;
+      document.getElementById("modal-carta").classList.remove("hidden");
+    }
 
-    function saveCartaBooking() {
+    async function saveCartaBooking() {
+      if (!isAdmin()) return;
       var cognome = document.getElementById("c-cognome").value.trim();
       if (!cognome) return alert("Inserisci il cognome!");
       state.cartaBookings.push({
@@ -649,17 +925,22 @@
       document.getElementById("c-tel").value = "";
       closeModal("modal-carta");
       renderCarta();
+      await saveStateToCloud(false, "add_carta_booking");
     }
 
-    function changeCartaFatto(id, val) {
+    async function changeCartaFatto(id, val) {
+      if (!isAdmin()) return;
       var item = state.cartaBookings.find(function(b) { return b.id === id; });
       if (item) item.fatto = (val === "si");
       renderCarta();
+      await saveStateToCloud(false, "toggle_carta_fatto");
     }
 
-    function deleteCartaBooking(id) {
+    async function deleteCartaBooking(id) {
+      if (!isAdmin()) return;
       state.cartaBookings = state.cartaBookings.filter(function(b) { return b.id !== id; });
       renderCarta();
+      await saveStateToCloud(false, "delete_carta_booking");
     }
 
     // ==================== EVENTI MULTIPLI ====================
@@ -668,18 +949,22 @@
       renderEventi();
     }
 
-    function changeActiveEventDate(newDate) {
+    async function changeActiveEventDate(newDate) {
+      if (!isAdmin()) return;
       var ev = getActiveEvent();
       if (ev) ev.date = newDate;
       renderEventi();
+      await saveStateToCloud(false, "change_event_date");
     }
 
     function openNewEventModal() {
+      if (!isAdmin()) return;
       document.getElementById("ne-name").value = "";
       document.getElementById("modal-new-event").classList.remove("hidden");
     }
 
-    function createNewEvent() {
+    async function createNewEvent() {
+      if (!isAdmin()) return;
       var name = document.getElementById("ne-name").value.trim();
       var date = document.getElementById("ne-date").value;
       if (!name || !date) return alert("Inserisci nome e data dell'evento!");
@@ -694,9 +979,11 @@
       state.activeEventId = newId;
       closeModal("modal-new-event");
       renderEventi();
+      await saveStateToCloud(false, "create_event");
     }
 
-    function deleteActiveEvent() {
+    async function deleteActiveEvent() {
+      if (!isAdmin()) return;
       var ev = getActiveEvent();
       if (!ev) return;
       if (state.events.length <= 1) {
@@ -707,6 +994,7 @@
       state.events = state.events.filter(function(item) { return item.id !== ev.id; });
       state.activeEventId = state.events[0].id;
       renderEventi();
+      await saveStateToCloud(false, "delete_event");
     }
 
     function getTierById(ev, id) {
@@ -714,11 +1002,15 @@
     }
 
     function renderEventi() {
+      var admin = isAdmin();
       var ev = getActiveEvent();
       var selector = document.getElementById("event-selector");
       selector.innerHTML = state.events.map(function(item) {
         return '<option value="' + item.id + '" ' + (item.id === ev.id ? "selected" : "") + '>' + item.name + ' (' + (item.date || "") + ')</option>';
       }).join("");
+
+      var dateInput = document.getElementById("event-date-input");
+      if (dateInput) dateInput.disabled = !admin;
 
       var delBtn = document.getElementById("btn-delete-event");
       if (delBtn) {
@@ -745,7 +1037,7 @@
 
       var cardsContainer = document.getElementById("event-bookings-list");
       if (ev.bookings.length === 0) {
-        cardsContainer.innerHTML = '<div class="col-span-2 bg-white p-8 rounded-2xl border border-slate-200 text-center text-slate-400 text-sm">Nessuna prenotazione per questo evento. Clicca su "+ Aggiungi Tavolo".</div>';
+        cardsContainer.innerHTML = '<div class="col-span-2 bg-white p-8 rounded-2xl border border-slate-200 text-center text-slate-400 text-sm">Nessuna prenotazione per questo evento.</div>';
       } else {
         cardsContainer.innerHTML = ev.bookings.map(function(eb) {
           var totCoperti = 0, totEuro = 0;
@@ -760,12 +1052,16 @@
               '</div>';
           }).join("");
 
+          var deleteBtnHtml = admin
+            ? '<button type="button" onclick="deleteEventBooking(' + eb.id + ')" class="text-slate-400 hover:text-rose-600 cursor-pointer"><i class="fa-solid fa-trash"></i></button>'
+            : '';
+
           return '<div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 flex flex-col justify-between space-y-4">' +
             '<div><div class="flex items-start justify-between gap-2"><div>' +
             '<span class="text-xs font-extrabold uppercase bg-slate-900 text-white px-2.5 py-1 rounded-lg mr-2">' + (eb.tavolo || "Tavolo N/D") + '</span>' +
             '<span class="text-xs font-bold text-blue-600">' + eb.zona + '</span>' +
             '<h4 class="text-lg font-extrabold text-slate-900 mt-1.5">' + eb.cognome + ' <span class="text-xs font-normal text-slate-500">(' + totCoperti + ' coperti)</span></h4></div>' +
-            '<button type="button" onclick="deleteEventBooking(' + eb.id + ')" class="text-slate-400 hover:text-rose-600 cursor-pointer"><i class="fa-solid fa-trash"></i></button></div>' +
+            deleteBtnHtml + '</div>' +
             (eb.note ? '<p class="text-xs text-amber-700 bg-amber-50 px-2.5 py-1 rounded-lg mt-2"><i class="fa-solid fa-note-sticky mr-1"></i> ' + eb.note + '</p>' : '') +
             '<div class="mt-3 space-y-2">' + guestsHtml + '</div></div>' +
             '<div class="pt-3 border-t border-slate-100 flex items-center justify-between text-xs font-bold">' +
@@ -862,6 +1158,7 @@
     }
 
     function openEventBookingModal() {
+      if (!isAdmin()) return;
       var container = document.getElementById("guest-rows-container");
       container.innerHTML = "";
       addGuestRow();
@@ -884,7 +1181,8 @@
       container.appendChild(row);
     }
 
-    function saveEventBooking() {
+    async function saveEventBooking() {
+      if (!isAdmin()) return;
       var ev = getActiveEvent();
       var cognome = document.getElementById("eb-cognome").value.trim();
       if (!cognome) return alert("Inserisci il cognome!");
@@ -916,15 +1214,19 @@
       document.getElementById("eb-note").value = "";
       closeModal("modal-event-booking");
       renderEventi();
+      await saveStateToCloud(false, "add_event_booking");
     }
 
-    function deleteEventBooking(id) {
+    async function deleteEventBooking(id) {
+      if (!isAdmin()) return;
       var ev = getActiveEvent();
       ev.bookings = ev.bookings.filter(function(b) { return b.id !== id; });
       renderEventi();
+      await saveStateToCloud(false, "delete_event_booking");
     }
 
     function openEventConfigModal() {
+      if (!isAdmin()) return;
       var ev = getActiveEvent();
       document.getElementById("cfg-event-name").value = ev.name;
       var container = document.getElementById("cfg-tiers-container");
@@ -951,7 +1253,8 @@
       container.appendChild(div);
     }
 
-    function saveEventConfig() {
+    async function saveEventConfig() {
+      if (!isAdmin()) return;
       var ev = getActiveEvent();
       ev.name = document.getElementById("cfg-event-name").value;
       var rows = document.querySelectorAll("#cfg-tiers-container .tier-cfg-row");
@@ -967,9 +1270,11 @@
       });
       closeModal("modal-event-config");
       renderEventi();
+      await saveStateToCloud(false, "save_event_config");
     }
 
     function renderAll() {
+      applyRoleUI();
       renderCarta();
       renderEventi();
     }

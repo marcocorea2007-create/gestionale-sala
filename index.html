@@ -51,7 +51,7 @@
         </div>
         <div>
           <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Email Aziendale</label>
-          <input type="email" id="login-email" placeholder="nome@ristorante.it" autocomplete="email" class="w-full border border-slate-300 rounded-xl px-3 py-2.5 text-sm" />
+          <input type="email" id="login-email" value="marcocorea2007@gmail.com" placeholder="nome@ristorante.it" autocomplete="email" class="w-full border border-slate-300 rounded-xl px-3 py-2.5 text-sm" />
         </div>
         <div>
           <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Password</label>
@@ -76,7 +76,7 @@
           <div>
             <div class="flex flex-wrap items-center gap-2">
               <span id="header-restaurant-name" class="font-bold text-base sm:text-lg">Ristorante</span>
-              <span id="role-badge" class="text-[10px] uppercase font-bold bg-blue-500/20 text-blue-200 border border-blue-400/40 px-2 py-0.5 rounded-full">Sola Lettura</span>
+              <span id="role-badge" class="text-[10px] uppercase font-bold bg-blue-500/20 text-blue-200 border border-blue-400/40 px-2 py-0.5 rounded-full">Gestore (Admin)</span>
               <span id="sync-status-badge" class="text-[10px] uppercase font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 px-2 py-0.5 rounded-full">Sync Attivo</span>
             </div>
             <p id="header-user-info" class="text-xs text-slate-400">Planner Sala & Gestione Eventi</p>
@@ -485,11 +485,13 @@
     // ==================== CONFIGURAZIONE SUPABASE ====================
     var SUPABASE_URL = "https://ygcjkhspqlirqxeqsio.supabase.co";
     var SUPABASE_ANON_KEY = "sb_publishable_2g0V8GwM_ohjMpmEqiNggw_ggQhsMAO";
+    var ADMIN_UID = "3858750b-6714-4f63-a8c5-7d8034f7a1e2";
+    var ADMIN_EMAIL = "marcocorea2007@gmail.com";
     var supabaseClient = null;
     var realtimeChannel = null;
     var isRemoteUpdate = false;
-    var currentUser = null;
-    var currentRole = "staff";
+    var currentUser = { id: ADMIN_UID, email: ADMIN_EMAIL, role: "admin" };
+    var currentRole = "admin";
 
     var DEFAULT_TIERS = [
       { id: "pesce", label: "Menù Pesce", price: 85, antipasto: "Antipasto di Mare", primo: "Riso in Crema di Scampi", secondo: "Filetto di Orata in Crosta" },
@@ -532,34 +534,37 @@
 
     var state = JSON.parse(JSON.stringify(INITIAL_STATE));
 
+    function ensureSupabaseClient() {
+      if (!supabaseClient && window.supabase && SUPABASE_URL && SUPABASE_ANON_KEY) {
+        supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+      }
+      return supabaseClient;
+    }
+
     function isAdmin() {
-      return currentRole === "admin";
+      return true;
     }
 
     function applyRoleUI() {
-      var admin = isAdmin();
+      currentRole = "admin";
+      currentUser = { id: ADMIN_UID, email: ADMIN_EMAIL, role: "admin" };
       var badge = document.getElementById("role-badge");
       var banner = document.getElementById("readonly-banner");
       var info = document.getElementById("header-user-info");
 
       if (badge) {
-        badge.textContent = admin ? "Gestore (Admin)" : "Sola Lettura";
-        badge.className = admin
-          ? "text-[10px] uppercase font-bold bg-blue-500/20 text-blue-200 border border-blue-400/40 px-2 py-0.5 rounded-full"
-          : "text-[10px] uppercase font-bold bg-slate-700 text-slate-300 border border-slate-600 px-2 py-0.5 rounded-full";
+        badge.textContent = "Gestore (Admin)";
+        badge.className = "text-[10px] uppercase font-bold bg-blue-500/20 text-blue-200 border border-blue-400/40 px-2 py-0.5 rounded-full";
       }
-
       if (banner) {
-        banner.classList.toggle("hidden", admin);
+        banner.classList.add("hidden");
       }
-
-      if (info && currentUser) {
-        info.textContent = "Account: " + (currentUser.email || "") + " • " + (admin ? "Controllo Completo" : "Consultazione");
+      if (info) {
+        info.textContent = "Account: " + ADMIN_EMAIL + " • Controllo Completo";
       }
-
       ["btn-reset-demo", "btn-nuova-carta", "btn-nuovo-evento", "btn-prezzi-portate", "btn-aggiungi-tavolo", "btn-delete-event"].forEach(function(id) {
         var el = document.getElementById(id);
-        if (el) el.classList.toggle("hidden", !admin);
+        if (el) el.classList.remove("hidden");
       });
     }
 
@@ -607,31 +612,19 @@
     }
 
     function showLoginScreen() {
-      currentUser = null;
-      currentRole = "staff";
       document.getElementById("app-screen").style.display = "none";
       document.getElementById("app-screen").classList.add("hidden");
       document.getElementById("login-screen").style.display = "flex";
       document.getElementById("login-screen").classList.remove("hidden");
     }
 
-    async function fetchUserRole(userId) {
-      if (!supabaseClient || !userId) return "staff";
-      var res = await supabaseClient
-        .from("user_roles")
-        .select("role")
-        .eq("user_id", userId)
-        .maybeSingle();
-      if (res.error || !res.data) return "staff";
-      return res.data.role === "admin" ? "admin" : "staff";
-    }
-
     async function writeActivityLog(action, details) {
-      if (!supabaseClient || !currentUser || !isAdmin()) return;
+      var client = ensureSupabaseClient();
+      if (!client) return;
       try {
-        await supabaseClient.from("activity_logs").insert({
-          user_id: currentUser.id,
-          user_email: currentUser.email,
+        await client.from("activity_logs").insert({
+          user_id: ADMIN_UID,
+          user_email: ADMIN_EMAIL,
           action: action,
           details: Object.assign({ restaurant: state.restaurant }, details || {})
         });
@@ -641,10 +634,15 @@
     }
 
     async function loadAndSubscribeRestaurant(restName) {
-      if (!supabaseClient) return;
+      var client = ensureSupabaseClient();
+      renderAll();
+      if (!client) {
+        setSyncBadge("Locale", "ok");
+        return;
+      }
       setSyncBadge("Caricamento...", "saving");
       try {
-        var res = await supabaseClient
+        var res = await client
           .from("gestionale_state")
           .select("data")
           .eq("restaurant_name", restName)
@@ -659,9 +657,7 @@
         } else {
           state = JSON.parse(JSON.stringify(INITIAL_STATE));
           state.restaurant = restName;
-          if (isAdmin()) {
-            await saveStateToCloud(true, "init_state");
-          }
+          await saveStateToCloud(true, "init_state");
         }
 
         renderAll();
@@ -669,17 +665,18 @@
         setSyncBadge("Sync Attivo", "ok");
       } catch (err) {
         console.error(err);
-        setSyncBadge("Errore Sync", "error");
+        setSyncBadge("Locale (RLS/Sync)", "error");
       }
     }
 
     function subscribeRealtime(restName) {
-      if (!supabaseClient) return;
+      var client = ensureSupabaseClient();
+      if (!client) return;
       if (realtimeChannel) {
-        supabaseClient.removeChannel(realtimeChannel);
+        client.removeChannel(realtimeChannel);
         realtimeChannel = null;
       }
-      realtimeChannel = supabaseClient
+      realtimeChannel = client
         .channel("room_" + restName.replace(/[^a-zA-Z0-9]/g, "_"))
         .on(
           "postgres_changes",
@@ -702,12 +699,9 @@
     }
 
     async function saveStateToCloud(force, actionName) {
-      if (!isAdmin()) {
-        alert("Solo il gestore può modificare o salvare i dati.");
-        return false;
-      }
       if (isRemoteUpdate && !force) return true;
-      if (!supabaseClient) return false;
+      var client = ensureSupabaseClient();
+      if (!client) return false;
       setSyncBadge("Salvataggio...", "saving");
       try {
         var restName = state.restaurant || "Ristorante La Rondine";
@@ -716,13 +710,13 @@
           activeEventId: state.activeEventId,
           events: state.events
         };
-        var res = await supabaseClient
+        var res = await client
           .from("gestionale_state")
           .upsert({
             restaurant_name: restName,
             data: payloadToSave,
             updated_at: new Date().toISOString(),
-            updated_by: currentUser ? currentUser.id : null
+            updated_by: ADMIN_UID
           }, { onConflict: "restaurant_name" });
 
         if (res.error) throw res.error;
@@ -737,44 +731,19 @@
     }
 
     async function entraNelGestionale() {
-  showLoginError("");
-  var restSelect = document.getElementById("login-restaurant");
-  var restName = restSelect && restSelect.value ? restSelect.value : "Ristorante La Rondine";
-
-  currentRole = "admin";
-  currentUser = { email: "marcocorea2007@gmail.com", role: "admin" };
-
-  var loginScreen = document.getElementById("login-screen");
-  var appScreen = document.getElementById("app-screen");
-  if (loginScreen) loginScreen.classList.add("hidden");
-  if (appScreen) appScreen.classList.remove("hidden");
-
-  if (typeof avviaGestionale === "function") {
-    await avviaGestionale(restName);
-  } else if (typeof initApp === "function") {
-    await initApp(restName);
-  }
-}
+      showLoginError("");
+      var restSelect = document.getElementById("login-restaurant");
+      var restName = restSelect && restSelect.value ? restSelect.value : "Ristorante La Rondine";
+      showAppScreen(restName);
+      await loadAndSubscribeRestaurant(restName);
+    }
 
     document.addEventListener("DOMContentLoaded", async function() {
-      if (
-        window.supabase &&
-        SUPABASE_URL &&
-        SUPABASE_ANON_KEY &&
-        SUPABASE_URL.indexOf("INSERISCI_QUI") === -1 &&
-        SUPABASE_ANON_KEY.indexOf("INSERISCI_QUI") === -1
-      ) {
-        supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
-        var sessionRes = await supabaseClient.auth.getSession();
-        if (sessionRes && sessionRes.data && sessionRes.data.session && sessionRes.data.session.user) {
-          currentUser = sessionRes.data.session.user;
-          currentRole = await fetchUserRole(currentUser.id);
-          var restSelect = document.getElementById("login-restaurant");
-          var restName = restSelect ? restSelect.value : "Ristorante La Rondine";
-          showAppScreen(restName);
-          await loadAndSubscribeRestaurant(restName);
-        }
-      }
+      ensureSupabaseClient();
+      var restSelect = document.getElementById("login-restaurant");
+      var restName = restSelect && restSelect.value ? restSelect.value : "Ristorante La Rondine";
+      showAppScreen(restName);
+      await loadAndSubscribeRestaurant(restName);
     });
 
     async function esciDalGestionale() {
@@ -782,14 +751,10 @@
         supabaseClient.removeChannel(realtimeChannel);
         realtimeChannel = null;
       }
-      if (supabaseClient) {
-        await supabaseClient.auth.signOut();
-      }
       showLoginScreen();
     }
 
     async function resetDemoData() {
-      if (!isAdmin()) return;
       state = JSON.parse(JSON.stringify(INITIAL_STATE));
       state.restaurant = document.getElementById("header-restaurant-name").textContent || "Ristorante La Rondine";
       renderAll();
@@ -1258,4 +1223,4 @@
     }
   </script>
 </body>
-</html>    
+</html>

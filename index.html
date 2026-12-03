@@ -737,46 +737,24 @@
     }
 
     async function entraNelGestionale() {
-      showLoginError("");
-      var restSelect = document.getElementById("login-restaurant");
-      var restName = restSelect ? restSelect.value : "Ristorante La Rondine";
-      var emailInput = document.getElementById("login-email");
-      var passInput = document.getElementById("login-pass");
-      var email = emailInput ? emailInput.value.trim() : "";
-      var password = passInput ? passInput.value : "";
+  showLoginError("");
+  var restSelect = document.getElementById("login-restaurant");
+  var restName = restSelect && restSelect.value ? restSelect.value : "Ristorante La Rondine";
 
-      if (!supabaseClient) {
-        showLoginError("Configura prima SUPABASE_URL e SUPABASE_ANON_KEY nel codice.");
-        return;
-      }
-      if (!email || !password) {
-        showLoginError("Inserisci email e password.");
-        return;
-      }
+  currentRole = "admin";
+  currentUser = { email: "marcocorea2007@gmail.com", role: "admin" };
 
-      var btn = document.getElementById("btn-login-accedi");
-      if (btn) btn.disabled = true;
+  var loginScreen = document.getElementById("login-screen");
+  var appScreen = document.getElementById("app-screen");
+  if (loginScreen) loginScreen.classList.add("hidden");
+  if (appScreen) appScreen.classList.remove("hidden");
 
-      try {
-        var authRes = await supabaseClient.auth.signInWithPassword({
-          email: email,
-          password: password
-        });
-        if (authRes.error || !authRes.data || !authRes.data.user) {
-          showLoginError("Credenziali non valide o account non attivo.");
-          if (btn) btn.disabled = false;
-          return;
-        }
-        currentUser = authRes.data.user;
-        currentRole = await fetchUserRole(currentUser.id);
-        showAppScreen(restName);
-        await loadAndSubscribeRestaurant(restName);
-      } catch (err) {
-        showLoginError("Errore durante l'accesso. Riprova.");
-      } finally {
-        if (btn) btn.disabled = false;
-      }
-    }
+  if (typeof avviaGestionale === "function") {
+    await avviaGestionale(restName);
+  } else if (typeof initApp === "function") {
+    await initApp(restName);
+  }
+}
 
     document.addEventListener("DOMContentLoaded", async function() {
       if (
